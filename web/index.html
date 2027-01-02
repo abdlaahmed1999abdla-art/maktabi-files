@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Video Editor Builder</title>
+    <style>
+      body {
+        max-width: 800px;
+        margin: 24px auto;
+        padding: 0 16px;
+        background: #0f172a;
+        color: #f8fafc;
+        font-family: system-ui, sans-serif;
+      }
+
+      h1 {
+        margin-bottom: 12px;
+        font-size: 1.4rem;
+      }
+
+      .card {
+        margin-bottom: 12px;
+        padding: 14px;
+        border-radius: 10px;
+        background: #1e293b;
+      }
+
+      label {
+        display: block;
+        margin: 8px 0 4px;
+        color: #cbd5e1;
+        font-size: 0.85rem;
+      }
+
+      input {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 8px;
+        border: 1px solid #334155;
+        border-radius: 6px;
+        background: #0f172a;
+        color: #fff;
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      button {
+        margin-top: 10px;
+        padding: 10px 14px;
+        border: 0;
+        border-radius: 8px;
+        background: #3b82f6;
+        color: #fff;
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      button.secondary {
+        background: #475569;
+      }
+
+      pre {
+        overflow-x: auto;
+        padding: 12px;
+        border-radius: 8px;
+        background: #020617;
+        direction: ltr;
+        text-align: left;
+      }
+
+      @media (max-width: 560px) {
+        .row {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>منشئ مشروع المونتاج (JSON)</h1>
+
+    <section class="card" aria-label="إعدادات المشروع">
+      <div class="row">
+        <div>
+          <label for="width">العرض (Width)</label>
+          <input id="width" type="number" min="1" value="1920" required />
+        </div>
+        <div>
+          <label for="height">الارتفاع (Height)</label>
+          <input id="height" type="number" min="1" value="1080" required />
+        </div>
+        <div>
+          <label for="fps">الإطارات (FPS)</label>
+          <input id="fps" type="number" min="1" value="30" required />
+        </div>
+      </div>
+      <label for="crossfade">مدة الانتقال (Crossfade ثانية)</label>
+      <input id="crossfade" type="number" min="0" step="0.1" value="0.5" required />
+      <label for="subtitle">مسار الترجمة (.srt اختياري)</label>
+      <input id="subtitle" placeholder="assets/subs.srt" />
+      <label for="bgm">مسار الموسيقى الخلفية (BGM اختياري)</label>
+      <input id="bgm" placeholder="assets/music.mp3" />
+      <label for="bgm-volume">مستوى صوت الموسيقى (BGM Volume)</label>
+      <input id="bgm-volume" type="number" min="0" step="0.1" value="0.25" required />
+    </section>
+
+    <section class="card" aria-label="مقاطع الفيديو">
+      <strong>المقاطع (Clips)</strong>
+      <div id="clips"></div>
+      <button id="add-clip" class="secondary" type="button">+ إضافة مقطع</button>
+    </section>
+
+    <button id="generate" type="button">توليد وتحميل project.json</button>
+    <pre id="output" aria-live="polite"></pre>
+
+    <script>
+      const clipsElement = document.getElementById("clips");
+
+      function addClip(path = "assets/clip1.mp4", start = 0, duration = 5, volume = 1) {
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const pathLabel = document.createElement("label");
+        pathLabel.textContent = "مسار الفيديو";
+        const pathInput = document.createElement("input");
+        pathInput.className = "clip-path";
+        pathInput.value = path;
+        pathInput.required = true;
+        pathLabel.appendChild(pathInput);
+        card.appendChild(pathLabel);
+
+        const row = document.createElement("div");
+        row.className = "row";
+        const fields = [
+          { label: "البداية (ث)", className: "clip-start", value: start, min: 0 },
+          { label: "المدة (ث)", className: "clip-duration", value: duration, min: 0.1 },
+          {
+            label: "الصوت (0-2)",
+            className: "clip-volume",
+            value: volume,
+            min: 0,
+            max: 2,
+          },
+        ];
+
+        for (const field of fields) {
+          const wrapper = document.createElement("div");
+          const label = document.createElement("label");
+          label.textContent = field.label;
+          const input = document.createElement("input");
+          input.type = "number";
+          input.min = String(field.min);
+          if (field.max !== undefined) input.max = String(field.max);
+          input.step = "0.1";
+          input.value = String(field.value);
+          input.className = field.className;
+          input.required = true;
+          label.appendChild(input);
+          wrapper.appendChild(label);
+          row.appendChild(wrapper);
+        }
+
+        card.appendChild(row);
+        clipsElement.appendChild(card);
+      }
+
+      function generate() {
+        const clipCards = [...clipsElement.querySelectorAll(".card")];
+        const requiredInputs = [
+          ...document.querySelectorAll(
+            "#width, #height, #fps, #crossfade, #bgm-volume, .clip-path, " +
+              ".clip-start, .clip-duration, .clip-volume",
+          ),
+        ];
+        const invalidInput = requiredInputs.find((input) => !input.reportValidity());
+        if (invalidInput || clipCards.length === 0) {
+          if (clipCards.length === 0) {
+            alert("أضف مقطع فيديو واحداً على الأقل.");
+          }
+          return;
+        }
+
+        const clips = clipCards.map((card) => ({
+          path: card.querySelector(".clip-path").value.trim(),
+          start: Number(card.querySelector(".clip-start").value),
+          duration: Number(card.querySelector(".clip-duration").value),
+          volume: Number(card.querySelector(".clip-volume").value),
+        }));
+        const data = {
+          width: Number(document.getElementById("width").value),
+          height: Number(document.getElementById("height").value),
+          fps: Number(document.getElementById("fps").value),
+          crossfade: Number(document.getElementById("crossfade").value),
+          bgm_volume: Number(document.getElementById("bgm-volume").value),
+          clips,
+        };
+
+        const subtitle = document.getElementById("subtitle").value.trim();
+        const bgm = document.getElementById("bgm").value.trim();
+        if (subtitle) data.subtitle_srt = subtitle;
+        if (bgm) data.bgm_path = bgm;
+
+        const json = JSON.stringify(data, null, 2);
+        document.getElementById("output").textContent = json;
+        const url = URL.createObjectURL(
+          new Blob([json], { type: "application/json" }),
+        );
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "project.json";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      document.getElementById("add-clip").addEventListener("click", () => addClip());
+      document.getElementById("generate").addEventListener("click", generate);
+      addClip();
+    </script>
+  </body>
+</html>

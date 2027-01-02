@@ -15,3 +15,5 @@ The project JSON accepts a `clips` array with `path`, `start`, and `duration`
 for each clip, and an optional `volume` per clip. Optional project settings are
 `width`, `height`, `fps`, `crossfade`, `subtitle_srt`, `bgm_path`, and
 `bgm_volume`.
+
+To build and download project JSON in a browser, open `web/index.html`.
